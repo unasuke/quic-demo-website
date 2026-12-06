@@ -1,0 +1,56 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# On the runner, after a deploy: whether https://<host>/ answers 200 over
+# HTTP/3, its certificate verified, with the release in its body. Tries 10
+# times, 3 seconds apart, each in 10 seconds at most; exits 1 when none
+# does. Over IPv4 only, as GitHub's hosted runners have no IPv6.
+#
+#   BUNDLE_GEMFILE=raiha/Gemfile bundle exec ruby deploy/bin/check <host> <release ID> [port]
+#
+# The trust anchors are those of SSL_CERT_FILE, or of OpenSSL's default.
+
+require "openssl"
+require "raiha"
+Warning[:experimental] = false
+require "async"
+require "socket"
+
+ATTEMPTS = 10
+INTERVAL = 3
+TIMEOUT = 10
+
+host, release, port = ARGV
+abort "usage: check <host> <release ID> [port]" unless host && release
+port = Integer(port || 443)
+
+registry = Raiha::TLS::Extension::Registry::BUILTIN.with(Raiha::QUIC::TransportParameters::Extension)
+pem = File.read(ENV.fetch("SSL_CERT_FILE", OpenSSL::X509::DEFAULT_CERT_FILE))
+anchors = pem.scan(/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/m).map { OpenSSL::X509::Certificate.new(it).to_der }
+tls = Raiha::TLS::Config.client(trust_anchors: anchors, profile: Raiha::TLS::Profile::QUIC, alpn: [Raiha::Runtime::HTTP3::Client::ALPN],
+  registry:)
+
+ok = ATTEMPTS.times.any? do |attempt|
+  sleep INTERVAL if attempt.positive?
+  address = Addrinfo.getaddrinfo(host, port, :INET, :DGRAM).first.ip_address
+  response = Sync do |task|
+    task.with_timeout(TIMEOUT) do
+      Raiha::Runtime::Client.connect(address, port, server_name: host, config: Raiha::QUIC::Config.new, tls_config: tls,
+        keyring: Raiha::TLS::Keyring.client(config: tls)) do |session|
+        Raiha::Runtime::HTTP3::Client.new(session).get("/")
+      end
+    end
+  end
+  if response.status == 200 && response.body.include?(release)
+    puts "attempt #{attempt + 1}: 200 with #{release} from #{address}"
+    true
+  else
+    puts "attempt #{attempt + 1}: #{response.status}, #{response.body.include?(release) ? "with" : "without"} #{release}"
+    false
+  end
+rescue Async::TimeoutError, Raiha::Runtime::ConnectError, SocketError, SystemCallError => error
+  puts "attempt #{attempt + 1}: #{error.class}: #{error.message}"
+  false
+end
+
+exit(ok ? 0 : 1)

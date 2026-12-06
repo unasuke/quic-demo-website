@@ -1,0 +1,33 @@
+#!/bin/bash
+# On the VPS, as deploy: when the release <release ID> is the current one,
+# goes back to the one before it, which deploy/bin/activate kept in
+# `previous`, and restarts the service. Nothing changes when the release
+# never became current, as when activate failed before the switch.
+#
+#   ssh deploy@<host> bash -s -- <release ID> < deploy/bin/rollback
+set -euo pipefail
+
+root=/srv/quic-demo-website
+id="${1:-}"
+if ! [[ "$id" =~ ^[0-9a-f]{40}-[0-9]+$ ]]; then
+  echo "usage: rollback <sha>-<run number>" >&2
+  exit 64
+fi
+if [ "$(readlink "$root/current" || true)" != "releases/$id" ]; then
+  echo "releases/$id is not current; nothing to roll back"
+  exit 0
+fi
+if ! [ -L "$root/previous" ]; then
+  echo "there is no previous release" >&2
+  exit 1
+fi
+ln -sfn "$(readlink "$root/previous")" "$root/current.new"
+mv -T "$root/current.new" "$root/current"
+rm -f "$root/previous"
+echo "current is back to $(readlink "$root/current") from releases/$id"
+
+mapfile -t units < <(systemctl list-unit-files --no-legend --type=service 'quic-demo-website*.service' |
+  awk '$1 != "quic-demo-website-qlog-sweep.service" { print $1 }')
+for unit in "${units[@]}"; do
+  sudo -n /usr/bin/systemctl restart "$unit"
+done

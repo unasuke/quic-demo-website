@@ -1,0 +1,69 @@
+#!/bin/bash
+# On the VPS, as deploy: makes the release whose tarball deploy.yml put in
+# incoming/ the current one, and restarts the service with it.
+#
+#   ssh deploy@<host> bash -s -- <release ID> < deploy/bin/activate
+#
+# The release ID is <sha of the demo>-<run number>. The previous release is
+# kept in `previous` for deploy/bin/rollback; the five newest releases are
+# kept, the rest deleted. It fails when a unit is not active after the
+# restart, the IPv6 one of quic-ruby included, which the runner cannot reach.
+set -euo pipefail
+umask 027
+
+root=/srv/quic-demo-website
+id="${1:-}"
+if ! [[ "$id" =~ ^[0-9a-f]{40}-[0-9]+$ ]]; then
+  echo "usage: activate <sha>-<run number>" >&2
+  exit 64
+fi
+tarball="$root/incoming/$id.tar.gz"
+release="$root/releases/$id"
+
+mapfile -t units < <(systemctl list-unit-files --no-legend --type=service 'quic-demo-website*.service' |
+  awk '$1 != "quic-demo-website-qlog-sweep.service" { print $1 }')
+if [ "${#units[@]}" -eq 0 ]; then
+  echo "no unit of quic-demo-website" >&2
+  exit 1
+fi
+
+if [ -e "$release" ]; then
+  echo "$release is there already" >&2
+  exit 1
+fi
+partial="$release.partial"
+rm -rf "$partial"
+mkdir -p "$partial"
+tar -xzf "$tarball" -C "$partial" --no-same-owner --no-same-permissions
+mv "$partial" "$release"
+rm -f "$tarball"
+
+if [ -L "$root/current" ]; then
+  ln -sfn "$(readlink "$root/current")" "$root/previous.new"
+  mv -T "$root/previous.new" "$root/previous"
+fi
+ln -sfn "releases/$id" "$root/current.new"
+mv -T "$root/current.new" "$root/current"
+
+for unit in "${units[@]}"; do
+  sudo -n /usr/bin/systemctl restart "$unit"
+done
+
+sleep 5
+failed=0
+for unit in "${units[@]}"; do
+  if ! systemctl is-active --quiet "$unit"; then
+    echo "$unit is not active" >&2
+    failed=1
+  fi
+done
+
+keep_current=$(readlink "$root/current")
+keep_previous=$(readlink "$root/previous" 2>/dev/null || true)
+ls -1t "$root/releases" | grep -E '^[0-9a-f]{40}-[0-9]+$' | tail -n +6 | while read -r old; do
+  if [ "releases/$old" != "$keep_current" ] && [ "releases/$old" != "$keep_previous" ]; then
+    rm -rf "${root:?}/releases/$old"
+  fi
+done
+
+exit "$failed"
