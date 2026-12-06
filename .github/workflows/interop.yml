@@ -1,0 +1,108 @@
+name: interop
+
+on:
+  repository_dispatch:
+    types:
+      - interop-result
+  workflow_dispatch:
+    inputs:
+      repository:
+        type: choice
+        required: true
+        options:
+          - raiha
+          - http3-ruby
+      run_id:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-26.04
+    environment:
+      name: ${{ (github.event.client_payload.repository || inputs.repository) == 'raiha' && 'raiha' || 'quic-ruby' }}
+    concurrency:
+      group: interop-${{ (github.event.client_payload.repository || inputs.repository) == 'raiha' && 'raiha' || 'quic-ruby' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: run
+        name: Validate the run
+        env:
+          REPOSITORY: ${{ github.event.client_payload.repository || inputs.repository }}
+          RUN_ID: ${{ github.event.client_payload.run_id || inputs.run_id }}
+        run: |
+          case "$REPOSITORY" in
+            raiha) server=raiha.unasuke.dev ;;
+            http3-ruby) server=quic-ruby.unasuke.dev ;;
+            *) echo "unknown repository" >&2; exit 1 ;;
+          esac
+          if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "run_id is not a number" >&2
+            exit 1
+          fi
+          {
+            echo "repository=$REPOSITORY"
+            echo "run_id=$RUN_ID"
+            echo "server=$server"
+          } >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.DEMO_ARTIFACT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEMO_ARTIFACT_APP_KEY }}
+          owner: unasuke
+          repositories: ${{ steps.run.outputs.repository }}
+          permission-actions: read
+      - name: Take the artifact
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ steps.run.outputs.repository }}
+          RUN_ID: ${{ steps.run.outputs.run_id }}
+        run: |
+          run=$(gh api "repos/unasuke/$REPOSITORY/actions/runs/$RUN_ID")
+          path=$(jq -r .path <<< "$run")
+          branch=$(jq -r .head_branch <<< "$run")
+          event=$(jq -r .event <<< "$run")
+          repository=$(jq -r .repository.full_name <<< "$run")
+          if [ "$repository" != "unasuke/$REPOSITORY" ] || [ "$path" != .github/workflows/interop.yml ] || [ "$branch" != main ]; then
+            echo "the run is not of interop.yml on main of unasuke/$REPOSITORY" >&2
+            exit 1
+          fi
+          case "$event" in
+            push|schedule|workflow_dispatch) ;;
+            *) echo "the run is of $event" >&2; exit 1 ;;
+          esac
+          gh run download "$RUN_ID" -R "unasuke/$REPOSITORY" -n quic-interop-runner -D "$RUNNER_TEMP/artifact"
+          if ! [ -f "$RUNNER_TEMP/artifact/result.json" ]; then
+            echo "the run has no result.json" >&2
+            exit 1
+          fi
+          find "$RUNNER_TEMP/artifact" -type l -delete
+          find "$RUNNER_TEMP/artifact" -type f \( -name '*.pcap' -o -name '*.pcapng' \) -delete
+          tar -czf "$RUNNER_TEMP/interop-quic-$RUN_ID.tar.gz" -C "$RUNNER_TEMP/artifact" .
+      - name: Log in with opkssh
+        env:
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/opkssh" https://github.com/openpubkey/opkssh/releases/download/v0.20.0/opkssh-linux-amd64
+          echo "1744460367ec1c79f78bde7398737b44556d167957134666107133d6ccadc846  $RUNNER_TEMP/opkssh" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/opkssh"
+          "$RUNNER_TEMP/opkssh" login github
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Put the run in place
+        env:
+          SERVER: ${{ steps.run.outputs.server }}
+          RUN_ID: ${{ steps.run.outputs.run_id }}
+        run: |
+          scp -P 9922 -o StrictHostKeyChecking=yes "$RUNNER_TEMP/interop-quic-$RUN_ID.tar.gz" "deploy@$SERVER:/srv/quic-demo-website/incoming/"
+          ssh -p 9922 -o StrictHostKeyChecking=yes "deploy@$SERVER" ruby - quic "$RUN_ID" < deploy/bin/activate-interop

@@ -1,0 +1,151 @@
+name: deploy
+
+on:
+  repository_dispatch:
+    types:
+      - raiha-main
+      - quic-ruby-main
+      - http3-ruby-main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      host:
+        type: choice
+        required: true
+        options:
+          - raiha
+          - quic-ruby
+          - both
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  plan:
+    runs-on: ubuntu-26.04
+    outputs:
+      hosts: ${{ steps.hosts.outputs.hosts }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: hosts
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          PAYLOAD_SHA: ${{ github.event.client_payload.sha }}
+          INPUT_HOST: ${{ inputs.host }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          raiha=false
+          quic_ruby=false
+          case "$EVENT" in
+            repository_dispatch)
+              printf 'dispatched as %s for %q\n' "$ACTION" "$PAYLOAD_SHA"
+              case "$ACTION" in
+                raiha-main) raiha=true ;;
+                quic-ruby-main|http3-ruby-main) quic_ruby=true ;;
+              esac
+              ;;
+            workflow_dispatch)
+              case "$INPUT_HOST" in
+                raiha) raiha=true ;;
+                quic-ruby) quic_ruby=true ;;
+                both) raiha=true; quic_ruby=true ;;
+              esac
+              ;;
+            push)
+              if ! changed=$(git diff --name-only "$BEFORE" "$SHA"); then
+                raiha=true
+                quic_ruby=true
+              fi
+              while read -r path; do
+                case "$path" in
+                  raiha/*) raiha=true ;;
+                  quic-ruby/*) quic_ruby=true ;;
+                  shared/*|interop-viewer/*|deploy/*|.ruby-version|.github/workflows/deploy.yml) raiha=true; quic_ruby=true ;;
+                esac
+              done <<< "$changed"
+              ;;
+          esac
+          hosts=$(jq -cn --argjson raiha "$raiha" --argjson quic_ruby "$quic_ruby" \
+            '[if $raiha then "raiha" else empty end, if $quic_ruby then "quic-ruby" else empty end]')
+          echo "hosts=$hosts" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs:
+      - test
+      - plan
+    if: needs.plan.outputs.hosts != '[]'
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(needs.plan.outputs.hosts) }}
+    environment:
+      name: ${{ matrix.host }}
+      url: https://${{ matrix.host }}.unasuke.dev/
+    concurrency:
+      group: deploy-${{ matrix.host }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      HOST: ${{ matrix.host }}
+      SERVER: ${{ matrix.host }}.unasuke.dev
+      RELEASE: ${{ github.sha }}-${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool pkg-config build-essential libssl-dev
+      - uses: ruby/setup-ruby@v1.338.0
+        with:
+          ruby-version-file: .ruby-version
+      - name: Install the bundle
+        run: |
+          (cd "$HOST" && bundle config set --local deployment true && bundle config set --local path vendor/bundle && bundle config set --local without test)
+          deploy/bin/bundle-install "$HOST"
+      - name: Install the bundle of the check
+        if: matrix.host != 'raiha'
+        run: |
+          (cd raiha && bundle config set --local path vendor/bundle && bundle config set --local without test)
+          deploy/bin/bundle-install raiha
+      - name: Generate the documentation
+        run: deploy/bin/build-docs "$HOST"
+      - name: Make the tarball
+        run: |
+          echo "$RELEASE" > RELEASE
+          tar -czf "$RUNNER_TEMP/$RELEASE.tar.gz" --exclude="$HOST/vendor/bundle/ruby/*/cache" \
+            RELEASE .ruby-version shared interop-viewer deploy "$HOST"
+      - name: Log in with opkssh
+        env:
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/opkssh" https://github.com/openpubkey/opkssh/releases/download/v0.20.0/opkssh-linux-amd64
+          echo "1744460367ec1c79f78bde7398737b44556d167957134666107133d6ccadc846  $RUNNER_TEMP/opkssh" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/opkssh"
+          "$RUNNER_TEMP/opkssh" login github
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Upload
+        run: scp -P 9922 -o StrictHostKeyChecking=yes "$RUNNER_TEMP/$RELEASE.tar.gz" "deploy@$SERVER:/srv/quic-demo-website/incoming/"
+      - id: activate
+        name: Activate
+        run: ssh -p 9922 -o StrictHostKeyChecking=yes "deploy@$SERVER" bash -s -- "$RELEASE" < deploy/bin/activate
+      - name: Check
+        run: BUNDLE_GEMFILE=raiha/Gemfile bundle exec ruby deploy/bin/check "$SERVER" "$RELEASE"
+      - name: Roll back
+        if: failure() && steps.activate.outcome != 'skipped'
+        run: ssh -p 9922 -o StrictHostKeyChecking=yes "deploy@$SERVER" bash -s -- "$RELEASE" < deploy/bin/rollback
