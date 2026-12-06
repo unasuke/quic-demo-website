@@ -72,6 +72,10 @@ module QuicDemo
       assert_includes html, "0x00000001"
       assert_includes html, "TLS_AES_128_GCM_SHA256"
       assert_includes html, "203.0.113.5:54321"
+      assert_includes html, %(href="/docs/")
+      assert_includes html, %(href="/docs/quic/")
+      assert_includes html, %(href="/docs/http3/")
+      assert_includes html, %(href="/interop/")
       refute_includes html, "<script"
     end
 
