@@ -1,3 +1,4 @@
+/* Modified from web/styles.css of the QUIC Interop Runner (https://github.com/quic-interop/quic-interop-runner, commit 6eefc1c), licensed under the Apache License 2.0 (LICENSE.md). Unchanged but for this comment. */
 body.loading table.result,
 body.loading .navbar-nav .start-time,
 body.loading .navbar-nav .duration,

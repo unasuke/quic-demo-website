@@ -1,23 +1,18 @@
 /* globals document, window, console, URLSearchParams, XMLHttpRequest, $ */
 
+// Modified from web/script.js of the QUIC Interop Runner
+// (https://github.com/quic-interop/quic-interop-runner, commit 6eefc1c),
+// licensed under the Apache License 2.0 (LICENSE.md). Changes: the page is
+// at a path of its own (/interop/) with QUIC only, so the protocol is not
+// taken from the path nor selected; a run is a directory named by its run
+// ID, not logs_<time>; no style attribute is set, which the CSP refuses;
+// and the note of the host is shown.
+
 (function() {
   "use strict";
   const map = { client: {}, server: {}, test: {} };
   const color_type = { succeeded: "success", unsupported: "secondary disabled", failed: "danger"};
-  var currentProtocol = "quic";
-
-  function sanitizeProtocol(protocol) {
-    return protocol === "webtransport" ? "webtransport" : "quic";
-  }
-
-  function getProtocolFromPathname(pathname) {
-    var segment = (pathname || "/").split("/")[1];
-    return sanitizeProtocol(segment);
-  }
-
-  function getProtocolPath(protocol) {
-    return "/" + sanitizeProtocol(protocol);
-  }
+  const currentProtocol = "quic";
 
   function getCurrentParams() {
     return new URLSearchParams(window.location.search);
@@ -25,7 +20,7 @@
 
   function pushParams(params) {
     const query = params.toString();
-    var refresh = window.location.protocol + "//" + window.location.host + getProtocolPath(currentProtocol) + (query ? "?" + query : "");
+    var refresh = window.location.protocol + "//" + window.location.host + window.location.pathname + (query ? "?" + query : "");
     window.history.pushState(null, null, refresh);
   }
 
@@ -39,10 +34,8 @@
     pushParams(params);
   }
 
-  function setMeasurementVisibility() {
-    var showMeasurements = currentProtocol !== "webtransport";
-    var measurementsSection = document.getElementById("measurements-section");
-    measurementsSection.style.display = showMeasurements ? "" : "none";
+  function showHostNote() {
+    $(".host-note").filter((i, e) => e.dataset.host === window.location.hostname).removeClass("d-none");
   }
 
   // see https://stackoverflow.com/a/43466724/
@@ -71,7 +64,7 @@
       var s = document.createElement("span");
       s.className = "d-inline-block";
       s.tabIndex = 0;
-      a.style = "pointer-events: none;";
+      a.style.pointerEvents = "none";
       s.appendChild(a);
       ttip_target = s;
     }
@@ -355,45 +348,14 @@
       });
       runs.appendChild(s);
       if (selectedRun != null)
-        s.value = "logs_" + selectedRun;
+        s.value = selectedRun;
     };
     xhr.send();
   }
 
-  var protocolSelect = document.getElementById("protocol-select");
-  if (!protocolSelect) {
-    protocolSelect = document.querySelector("#protocols select");
-  }
-  if (protocolSelect) {
-    Array.prototype.forEach.call(protocolSelect.options, function(option) {
-      if (!option.value) {
-        option.value = option.textContent.trim().toLowerCase() === "webtransport" ? "webtransport" : "quic";
-      }
-    });
-    protocolSelect.addEventListener("change", function(ev) {
-      currentProtocol = sanitizeProtocol(ev.currentTarget.value);
-      var params = getCurrentParams();
-      params.delete("run");
-      const query = params.toString();
-      var target = getProtocolPath(currentProtocol) + (query ? "?" + query : "");
-      window.location.assign(target);
-    });
-  }
-
-  var protocolInPath = window.location.pathname.match(/^\/(quic|webtransport)\/?$/);
-  if (!protocolInPath) {
-    var normalizedParams = getCurrentParams();
-    var normalizedQuery = normalizedParams.toString();
-    window.location.replace("/quic" + (normalizedQuery ? "?" + normalizedQuery : ""));
-    return;
-  }
-
   var selectedRun = null;
   var queryParams = getCurrentParams();
-  currentProtocol = getProtocolFromPathname(window.location.pathname);
-  if (protocolSelect)
-    protocolSelect.value = currentProtocol;
-  setMeasurementVisibility();
+  showHostNote();
   if (queryParams.has("run") === true) {
     // if the request used a specific run (like ?run=123), then
     // load that specific one
