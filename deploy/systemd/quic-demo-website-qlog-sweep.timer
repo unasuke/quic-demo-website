@@ -1,0 +1,9 @@
+[Unit]
+Description=Delete the old qlog of quic-demo-website every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target

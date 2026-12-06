@@ -1,0 +1,9 @@
+[Unit]
+Description=Delete the qlog of quic-demo-website not written for 10 minutes
+RequiresMountsFor=/var/lib/quic-demo-website/qlog
+
+[Service]
+Type=oneshot
+User=quic-demo
+Group=quic-demo
+ExecStart=/usr/bin/find /var/lib/quic-demo-website/qlog -maxdepth 1 -type f -name *.sqlog -mmin +10 -delete

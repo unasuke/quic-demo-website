@@ -1,0 +1,3 @@
+# /etc/fstab: the swap the qlog's tmpfs goes out to, and the tmpfs.
+/swapfile none swap sw 0 0
+tmpfs /var/lib/quic-demo-website/qlog tmpfs size=1G,mode=0700,uid=quic-demo,gid=quic-demo,nosuid,nodev,noexec 0 0
