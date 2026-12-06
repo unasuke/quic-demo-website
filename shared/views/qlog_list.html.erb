@@ -1,0 +1,19 @@
+<h1>qlog of your connections</h1>
+<p>The connections your browser made to <%= h host %>, the newest first. A connection is active when its qlog was written within the last 30 seconds.</p>
+<table>
+  <thead>
+    <tr><th scope="col">qlog</th><th scope="col">Connected at (UTC)</th><th scope="col">State</th><th scope="col">Size</th></tr>
+  </thead>
+  <tbody>
+    <%- entries.each do |entry| -%>
+    <tr>
+      <td><a href="/qlog/<%= h entry.number %>"><%= h entry.filename %></a></td>
+      <td><%= h entry.bound_at.strftime("%Y-%m-%d %H:%M:%S") %></td>
+      <td><%= entry.active ? "active" : "closed" %></td>
+      <td><%= h entry.size %> bytes</td>
+    </tr>
+    <%- end -%>
+  </tbody>
+</table>
+<p>qlogs are kept for 10 minutes after their connections were last active, and are lost when the server is redeployed.</p>
+<p><a href="/">Back to the top page</a></p>
