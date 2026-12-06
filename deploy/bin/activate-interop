@@ -1,0 +1,68 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# On the VPS, as deploy: puts one run of the QUIC Interop Runner, whose
+# tarball interop.yml put in incoming/, where the results page reads it:
+#
+#   ssh deploy@<host> ruby - <protocol> <run ID> < deploy/bin/activate-interop
+#
+# The tarball has the artifact's result.json and logs/ (pcap taken out). The
+# run goes to logs/<protocol>/<run ID>/: result.json, its log_dir rewritten
+# to <run ID> as the page links logs by it, and what was in logs/. Only
+# regular files and directories are kept, as the logs are the
+# implementations' own. logs/<protocol>/logs.json lists the runs, oldest
+# first, and the 30 newest are kept; latest is the one of the largest run
+# ID, so taking an older run again does not move it.
+
+require "fileutils"
+require "json"
+
+INCOMING = "/srv/quic-demo-website/incoming"
+INTEROP = "/var/lib/quic-demo-website/interop"
+KEEP = 30
+
+protocol, run = ARGV
+abort "usage: activate-interop <protocol> <run ID>" unless protocol&.match?(/\A[a-z0-9]+\z/) && run&.match?(/\A[0-9]+\z/)
+
+File.umask(0o027)
+tarball = File.join(INCOMING, "interop-#{protocol}-#{run}.tar.gz")
+dir = File.join(INTEROP, "logs", protocol)
+FileUtils.mkdir_p(dir)
+partial = File.join(dir, ".#{run}.partial")
+FileUtils.rm_rf(partial)
+FileUtils.mkdir_p(partial)
+system("tar", "-xzf", tarball, "-C", partial, "--no-same-owner", "--no-same-permissions", exception: true)
+
+Dir.glob("**/*", File::FNM_DOTMATCH, base: partial).sort.reverse_each do |path|
+  next if path.end_with?("/.") || path == "."
+  full = File.join(partial, path)
+  stat = File.lstat(full)
+  File.delete(full) unless stat.file? || stat.directory?
+end
+
+result_path = File.join(partial, "result.json")
+abort "#{tarball} has no result.json" unless File.file?(result_path)
+result = JSON.parse(File.read(result_path))
+result["log_dir"] = run
+File.write(result_path, JSON.generate(result))
+
+logs = File.join(partial, "logs")
+if File.directory?(logs)
+  Dir.children(logs).each { File.rename(File.join(logs, it), File.join(partial, it)) unless it == "result.json" }
+  FileUtils.rm_rf(logs)
+end
+
+target = File.join(dir, run)
+FileUtils.rm_rf(target)
+File.rename(partial, target)
+File.delete(tarball)
+
+runs = Dir.children(dir).grep(/\A[0-9]+\z/).select { File.directory?(File.join(dir, it)) }.sort_by(&:to_i)
+runs.shift(runs.size - KEEP).each { FileUtils.rm_rf(File.join(dir, it)) } if runs.size > KEEP
+
+File.write(File.join(dir, "logs.json.new"), JSON.generate(runs))
+File.rename(File.join(dir, "logs.json.new"), File.join(dir, "logs.json"))
+FileUtils.rm_f(File.join(dir, "latest.new"))
+File.symlink(runs.last, File.join(dir, "latest.new"))
+File.rename(File.join(dir, "latest.new"), File.join(dir, "latest"))
+puts "#{protocol}/#{run} is in place; latest is #{runs.last}"
