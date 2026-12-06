@@ -1,0 +1,13 @@
+# Each deploy and test resolves the implementations' main afresh.
+Gemfile.lock
+/raiha/vendor/
+/quic-ruby/vendor/
+/raiha/.bundle/
+/quic-ruby/.bundle/
+# What the deploy generates into a release.
+/raiha/docs/
+/quic-ruby/docs/
+/raiha/docs-csp.json
+/quic-ruby/docs-csp.json
+/RELEASE
+/tmp/
