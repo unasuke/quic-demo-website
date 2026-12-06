@@ -6,6 +6,12 @@ gem "quic", git: "https://github.com/unasuke/quic-ruby.git", branch: "main"
 gem "http3", git: "https://github.com/unasuke/http3-ruby.git", branch: "main"
 gem "rack"
 
+group :development do
+  # bin/dev
+  gem "rackup"
+  gem "webrick"
+end
+
 group :test do
   gem "minitest"
   # The client of the tests of both hosts.

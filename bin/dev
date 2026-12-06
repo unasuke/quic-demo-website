@@ -1,0 +1,56 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The Rack application of a host over HTTP/1.1 on WEBrick, to look at the
+# pages and their headers in an ordinary browser:
+#
+#   bin/dev <raiha|quic-ruby> [port]
+#
+# It runs with the bundle of the host (deploy/bin/bundle-install
+# <host> first) and serves http://127.0.0.1:<port>/ (9292 by default).
+# /docs/ is what deploy/bin/build-docs <host> generated, and /interop/
+# reads $QUIC_DEMO_INTEROP_DIR (tmp/interop by default).
+#
+# There is no QUIC here: each request comes with a connection handle of
+# its own that has no qlog, so /qlog answers 404 and the top page shows
+# the connection as unknown.
+
+host = ARGV[0]
+abort "usage: #{$0} <raiha|quic-ruby> [port]" unless %w[raiha quic-ruby].include?(host)
+port = Integer(ARGV[1] || 9292)
+
+ENV["BUNDLE_GEMFILE"] = File.expand_path("../#{host}/Gemfile", __dir__)
+require "bundler/setup"
+require "rackup"
+require "rackup/handler/webrick"
+require "securerandom"
+require_relative "../#{host}/site"
+
+module QuicDemo
+  # A connection's handle as an implementation gives it, of a connection
+  # without QUIC.
+  class DevConnection
+    attr_reader :key, :info
+
+    def initialize(remote_address)
+      @key = SecureRandom.hex(16)
+      @info = {alpn: nil, quic_version: nil, cipher_suite: nil, remote_address:}
+    end
+
+    def flush_qlog = nil
+
+    def qlog_path = nil
+  end
+end
+
+$stdout.sync = true
+interop_dir = File.expand_path(ENV.fetch("QUIC_DEMO_INTEROP_DIR", "tmp/interop"), File.expand_path("..", __dir__))
+app = QuicDemo.app(QuicDemo.site(host: "#{host}.unasuke.dev", interop_dir:))
+env_key = host == "raiha" ? "raiha.connection" : "http3.connection"
+dev = lambda do |env|
+  env[env_key] = QuicDemo::DevConnection.new("#{env["REMOTE_ADDR"]}:0")
+  app.call(env)
+end
+
+puts "#{host}: http://127.0.0.1:#{port}/"
+Rackup::Handler::WEBrick.run(dev, Host: "127.0.0.1", Port: port, AccessLog: [], Logger: WEBrick::Log.new($stderr, WEBrick::Log::WARN))

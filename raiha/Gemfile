@@ -9,6 +9,12 @@ gem "async"
 # does not need it.
 gem "rack"
 
+group :development do
+  # bin/dev
+  gem "rackup"
+  gem "webrick"
+end
+
 group :test do
   gem "minitest"
 end

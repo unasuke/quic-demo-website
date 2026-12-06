@@ -115,12 +115,12 @@ jobs:
           ruby-version-file: .ruby-version
       - name: Install the bundle
         run: |
-          (cd "$HOST" && bundle config set --local deployment true && bundle config set --local path vendor/bundle && bundle config set --local without test)
+          (cd "$HOST" && bundle config set --local deployment true && bundle config set --local path vendor/bundle && bundle config set --local without "development test")
           deploy/bin/bundle-install "$HOST"
       - name: Install the bundle of the check
         if: matrix.host != 'raiha'
         run: |
-          (cd raiha && bundle config set --local path vendor/bundle && bundle config set --local without test)
+          (cd raiha && bundle config set --local path vendor/bundle && bundle config set --local without "development test")
           deploy/bin/bundle-install raiha
       - name: Generate the documentation
         run: deploy/bin/build-docs "$HOST"
