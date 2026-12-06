@@ -1,0 +1,186 @@
+# frozen_string_literal: true
+
+require "stringio"
+require_relative "test_helper"
+
+module QuicDemo
+  class AppTest < Minitest::Test
+    include TestHelpers
+
+    def setup
+      @release = Dir.mktmpdir
+      @root = File.join(@release, "quic-ruby")
+      @interop = File.join(@release, "interop")
+      FileUtils.mkdir_p([File.join(@root, "docs", "quic"), File.join(@release, "interop-viewer"), File.join(@interop, "logs", "quic", "1")])
+      File.write(File.join(@release, "RELEASE"), "0123abcd-42\n")
+      File.write(File.join(@root, "docs", "quic", "index.html"), "<p>quic</p>")
+      File.write(File.join(@root, "docs-csp.json"), JSON.generate(script: ["sha256-AAAA"], style: ["sha256-BBBB"]))
+      File.write(File.join(@release, "interop-viewer", "index.html"), "<p>viewer</p>")
+      File.write(File.join(@interop, "logs", "quic", "1", "output.log"), "<script>alert(1)</script>")
+      File.write(File.join(@root, "Gemfile.lock"), <<~LOCK)
+        GIT
+          remote: https://github.com/unasuke/quic-ruby.git
+          revision: 01c196126fad0000000000000000000000000000
+          branch: main
+          specs:
+            quic (0.0.8)
+
+        GEM
+          remote: https://rubygems.org/
+          specs:
+
+        PLATFORMS
+          x86_64-linux
+
+        DEPENDENCIES
+          quic!
+
+        BUNDLED WITH
+          4.0.0
+      LOCK
+      @out = StringIO.new
+      @err = StringIO.new
+      @app = QuicDemo.app(site(@root, docs: [
+        Doc.new(gem: "quic", path: "/docs/quic/", released_url: "https://rubydoc.info/gems/quic"),
+        Doc.new(gem: "http3", path: "/docs/http3/", released_url: "https://rubydoc.info/gems/http3")
+      ]), out: @out, err: @err)
+    end
+
+    def teardown
+      FileUtils.remove_entry(@release)
+    end
+
+    def site(root, docs:)
+      Site.new(implementation: "quic-ruby", host: "quic-ruby.unasuke.dev", root:, docs:, interop_dir: @interop)
+    end
+
+    def get(path, **)
+      @app.call(env_for(path, connection: FakeConnection.new, env_key: "http3.connection", **))
+    end
+
+    def test_top_page
+      status, headers, body = get("/")
+      html = body_of(body)
+
+      assert_equal 200, status
+      assert_equal View::DEMO_CSP, headers["content-security-policy"]
+      assert_equal "nosniff", headers["x-content-type-options"]
+      assert_equal "no-referrer", headers["referrer-policy"]
+      assert_includes html, %(integrity="#{View::STYLESHEET_INTEGRITY}")
+      assert_includes html, "0123abcd-42"
+      assert_includes html, "https://github.com/unasuke/quic-ruby/commit/01c196126fad0000000000000000000000000000"
+      assert_includes html, "0x00000001"
+      assert_includes html, "TLS_AES_128_GCM_SHA256"
+      assert_includes html, "203.0.113.5:54321"
+      refute_includes html, "<script"
+    end
+
+    def test_top_page_with_what_is_not_settled
+      connection = FakeConnection.new(info: {alpn: nil, quic_version: nil, cipher_suite: nil, remote_address: nil})
+      _, _, body = @app.call(env_for("/", connection:, env_key: "http3.connection"))
+
+      assert_includes body_of(body), "<td>unknown</td>"
+    end
+
+    def test_docs_index_of_quic_ruby
+      status, headers, body = get("/docs/")
+
+      assert_equal 200, status
+      assert_equal View::DEMO_CSP, headers["content-security-policy"]
+      assert_includes body_of(body), %(href="/docs/http3/")
+    end
+
+    def test_docs_of_a_gem
+      status, headers, body = get("/docs/quic/")
+
+      assert_equal 200, status
+      assert_equal "<p>quic</p>", body_of(body)
+      assert_equal "no-cache", headers["cache-control"]
+      refute_nil headers["last-modified"]
+      assert_equal "default-src 'self'; script-src 'self' 'sha256-AAAA'; style-src 'self' 'unsafe-hashes' 'sha256-BBBB'; img-src 'self' data:; " \
+        "object-src 'none'; base-uri 'none'", headers["content-security-policy"]
+    end
+
+    def test_docs_of_raiha_are_the_top_of_docs
+      FileUtils.mkdir_p(File.join(@release, "raiha", "docs"))
+      File.write(File.join(@release, "raiha", "docs", "index.html"), "<p>raiha</p>")
+      app = QuicDemo.app(site(File.join(@release, "raiha"),
+        docs: [Doc.new(gem: "raiha", path: "/docs/", released_url: "https://rubydoc.info/gems/raiha")]), out: @out, err: @err)
+      _, _, body = app.call(env_for("/docs/", connection: FakeConnection.new))
+
+      assert_equal "<p>raiha</p>", body_of(body)
+    end
+
+    def test_docs_are_revalidated
+      last_modified = get("/docs/quic/")[1]["last-modified"]
+
+      assert_equal 304, @app.call(env_for("/docs/quic/", connection: FakeConnection.new, env_key: "http3.connection")
+        .merge("HTTP_IF_MODIFIED_SINCE" => last_modified))[0]
+    end
+
+    def test_directories_without_a_slash_are_redirected
+      assert_equal [301, "/docs/"], get("/docs").then { [it[0], it[1]["location"]] }
+      assert_equal [301, "/interop/"], get("/interop").then { [it[0], it[1]["location"]] }
+    end
+
+    def test_interop_viewer
+      status, headers, body = get("/interop/")
+
+      assert_equal 200, status
+      assert_equal "<p>viewer</p>", body_of(body)
+      assert_equal Static::VIEWER_CSP, headers["content-security-policy"]
+    end
+
+    def test_interop_logs_run_in_a_sandbox
+      status, headers, body = get("/interop/logs/quic/1/output.log")
+
+      assert_equal 200, status
+      assert_equal "text/plain", headers["content-type"]
+      assert_equal "sandbox", headers["content-security-policy"]
+      assert_equal "nosniff", headers["x-content-type-options"]
+      body_of(body)
+    end
+
+    def test_interop_logs_list_a_directory
+      status, headers, body = get("/interop/logs/quic/1/")
+
+      assert_equal 200, status
+      assert_equal "sandbox", headers["content-security-policy"]
+      assert_includes body_of(body), "output.log"
+    end
+
+    def test_paths_out_of_the_roots_are_not_found
+      ["/docs/../../RELEASE", "/interop/logs/../../RELEASE", "/interop/../RELEASE"].each do |path|
+        status, _, body = get(path)
+        refute_equal 200, status, path
+        refute_includes body_of(body), "0123abcd-42", path
+      end
+    end
+
+    def test_unknown_path_is_the_page_of_404
+      status, headers, body = get("/nothing")
+
+      assert_equal 404, status
+      assert_equal View::DEMO_CSP, headers["content-security-policy"]
+      assert_includes body_of(body), "Not Found"
+    end
+
+    def test_access_log_has_no_query_nor_address
+      connection = FakeConnection.new
+      @app.call(env_for("/?secret=1", connection:, token: "A" * 22, env_key: "http3.connection"))
+
+      assert_match(%r{\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z GET / 200 \d+\.\dms connection=#{connection.key}\n\z}, @out.string)
+      refute_includes @out.string, "secret"
+      refute_includes @out.string, "A" * 22
+    end
+
+    def test_an_exception_is_logged_and_answered_with_500
+      app = AccessLog.new(->(_env) { raise "broken" }, out: @out, err: @err)
+      status, = app.call(env_for("/", connection: FakeConnection.new))
+
+      assert_equal 500, status
+      assert_includes @err.string, "broken (RuntimeError)"
+      assert_includes @out.string, " 500 "
+    end
+  end
+end
