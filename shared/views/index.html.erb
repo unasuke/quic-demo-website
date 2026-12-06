@@ -1,0 +1,44 @@
+<h1><%= h host %></h1>
+<p>This server speaks HTTP/3 only, with <strong><%= h implementation %></strong>, an implementation of QUIC in Ruby. It runs the latest commit of the implementation's main branch.</p>
+
+<h2>Your connection</h2>
+<table>
+  <tbody>
+    <tr><th scope="row">ALPN</th><td><%= h info.fetch(:alpn) %></td></tr>
+    <tr><th scope="row">QUIC version</th><td><%= h info.fetch(:quic_version) %></td></tr>
+    <tr><th scope="row">Cipher suite</th><td><%= h info.fetch(:cipher_suite) %></td></tr>
+    <tr><th scope="row">Your address</th><td><%= h info.fetch(:remote_address) %></td></tr>
+  </tbody>
+</table>
+
+<h2>qlog of your connections</h2>
+<p><a href="/qlog">Download the qlog of your connections</a></p>
+<p>This server records a qlog of every connection. You can download only those of the connections your browser made, which a cookie of this site ties to it. A qlog is kept for 10 minutes after its connection was last active, and is lost when the server is redeployed. A qlog holds your IP address and port.</p>
+<p>With curl, pass the value of the <code>__Host-demo_qlog</code> cookie this server set, and the headers a browser sends:</p>
+<pre><code><%= h curl_example %></code></pre>
+<p>Open a qlog in <a href="https://qvis.quictools.info/">qvis</a>.</p>
+
+<h2>Connecting</h2>
+<ul>
+  <li>Safari connects with HTTP/3 from the start, as the HTTPS record of the DNS tells it to.</li>
+  <li>Chrome needs <code>--origin-to-force-quic-on=<%= h host %>:443</code>.</li>
+  <li>curl needs <code>--http3-only</code>.</li>
+</ul>
+
+<h2>More</h2>
+<ul>
+  <%- docs.each do |doc| -%>
+  <li><a href="<%= h doc.path %>">Documentation of <%= h doc.gem %></a>, generated from its main branch (<a href="<%= h doc.released_url %>">released versions</a>)</li>
+  <%- end -%>
+  <li><a href="/interop/">Results of the QUIC Interop Runner</a></li>
+</ul>
+
+<h2>This deployment</h2>
+<table>
+  <tbody>
+    <tr><th scope="row">Release</th><td><code><%= h release %></code></td></tr>
+    <%- commits.each do |commit| -%>
+    <tr><th scope="row"><%= h commit.gem %></th><td><a href="<%= h commit.url %>"><code><%= h commit.revision[0, 12] %></code></a></td></tr>
+    <%- end -%>
+  </tbody>
+</table>
