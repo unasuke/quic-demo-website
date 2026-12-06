@@ -21,7 +21,7 @@ require "raiha/runtime/rack"
 # experimental.
 Warning[:experimental] = false
 require "async"
-require_relative "../shared/app"
+require_relative "site"
 
 $stdout.sync = true
 
@@ -32,9 +32,7 @@ bind_host, bind_port = bind.match(/\A\[([^\]]+)\]:(\d+)\z/)&.captures || bind.ma
 cert_path = ENV.fetch("QUIC_DEMO_TLS_CERT")
 key_path = ENV.fetch("QUIC_DEMO_TLS_KEY")
 
-site = QuicDemo::Site.new(implementation: "raiha", host:, root: __dir__,
-  docs: [QuicDemo::Doc.new(gem: "raiha", path: "/docs/", released_url: "https://rubydoc.info/gems/raiha")],
-  interop_dir: ENV.fetch("QUIC_DEMO_INTEROP_DIR"))
+site = QuicDemo.site(host:, interop_dir: ENV.fetch("QUIC_DEMO_INTEROP_DIR"))
 
 registry = Raiha::TLS::Extension::Registry::BUILTIN.with(Raiha::QUIC::TransportParameters::Extension)
 tls_config = Raiha::TLS::Config.server(profile: Raiha::TLS::Profile::QUIC, alpn: ["h3"], registry:)

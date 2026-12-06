@@ -17,16 +17,11 @@
 # closing each connection; SIGHUP reads the certificate and key again.
 
 require "http3"
-require_relative "../shared/app"
+require_relative "site"
 
 $stdout.sync = true
 
-site = QuicDemo::Site.new(implementation: "quic-ruby", host: ENV.fetch("QUIC_DEMO_HOST"), root: __dir__,
-  docs: [
-    QuicDemo::Doc.new(gem: "quic", path: "/docs/quic/", released_url: "https://rubydoc.info/gems/quic"),
-    QuicDemo::Doc.new(gem: "http3", path: "/docs/http3/", released_url: "https://rubydoc.info/gems/http3")
-  ],
-  interop_dir: ENV.fetch("QUIC_DEMO_INTEROP_DIR"))
+site = QuicDemo.site(host: ENV.fetch("QUIC_DEMO_HOST"), interop_dir: ENV.fetch("QUIC_DEMO_INTEROP_DIR"))
 
 HTTP3::Server.new(app: QuicDemo.app(site), bind: ENV.fetch("QUIC_DEMO_BIND"), certificate_path: ENV.fetch("QUIC_DEMO_TLS_CERT"),
   private_key_path: ENV.fetch("QUIC_DEMO_TLS_KEY"), qlog_dir: ENV.fetch("QUIC_DEMO_QLOG_DIR")).run
