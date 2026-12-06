@@ -1,0 +1,58 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Generates the rdoc of a host's gems into <host>/docs/, and the hashes of
+# the inline scripts and style attributes of its pages into
+# <host>/docs-csp.json, which static.rb puts in the CSP of /docs/:
+#
+#   deploy/bin/build-docs <raiha|quic-ruby>
+#
+# The gems are those of the host's bundle, installed by
+# deploy/bin/bundle-install. rdoc's output is not changed.
+
+require "base64"
+require "bundler"
+require "cgi"
+require "digest"
+require "fileutils"
+require "json"
+
+GEMS = {
+  "raiha" => {"raiha" => "docs"},
+  "quic-ruby" => {"quic" => "docs/quic", "http3" => "docs/http3"}
+}.freeze
+
+host = ARGV.fetch(0) { abort "usage: #{$0} <raiha|quic-ruby>" }
+gems = GEMS.fetch(host) { abort "usage: #{$0} <raiha|quic-ruby>" }
+root = File.expand_path("../../#{host}", __dir__)
+
+ENV["BUNDLE_GEMFILE"] = File.join(root, "Gemfile")
+specs = Bundler.load.specs
+
+FileUtils.rm_rf(File.join(root, "docs"))
+gems.each do |name, out|
+  dir = specs.find { it.name == name }&.full_gem_path or abort "#{name} is not in the bundle of #{host}"
+  inputs = ["README.md", "lib", *("docs" if File.directory?(File.join(dir, "docs")))]
+  Bundler.with_unbundled_env do
+    system("rdoc", "--quiet", "--main", "README.md", "--op", File.join(root, out), *inputs, chdir: dir, exception: true)
+  end
+end
+
+# CSP hashes the text of an inline <script> as it is, and the value of a
+# style attribute as the browser reads it, its character references
+# decoded.
+def csp_hash(text) = "sha256-#{Base64.strict_encode64(Digest::SHA256.digest(text))}"
+
+scripts = Set.new
+styles = Set.new
+Dir[File.join(root, "docs", "**", "*.html")].each do |path|
+  html = File.read(path)
+  html.scan(%r{<script\b([^>]*)>(.*?)</script>}im) do |attributes, text|
+    scripts << csp_hash(text) unless attributes.match?(/\bsrc\s*=/i)
+  end
+  html.scan(%r{<style\b[^>]*>(.*?)</style>}im) { |(text)| styles << csp_hash(text) }
+  html.scan(/\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i) { |double, single| styles << csp_hash(CGI.unescapeHTML(double || single)) }
+end
+
+File.write(File.join(root, "docs-csp.json"), JSON.pretty_generate(script: scripts.sort, style: styles.sort) + "\n")
+puts "#{host}: #{scripts.size} script and #{styles.size} style hashes"
