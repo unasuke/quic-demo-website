@@ -5,8 +5,9 @@
 // licensed under the Apache License 2.0 (LICENSE.md). Changes: the page is
 // at a path of its own (/interop/) with QUIC only, so the protocol is not
 // taken from the path nor selected; a run is a directory named by its run
-// ID, not logs_<time>; no style attribute is set, which the CSP refuses;
-// and the note of the host is shown.
+// ID, not logs_<time>, and ?run= is taken only as one; no style attribute
+// is set, which the CSP refuses; the error of a missing run is text, not
+// HTML; and the note of the host is shown.
 
 (function() {
   "use strict";
@@ -310,8 +311,9 @@
       if(xhr.status !== 200) {
         console.log("Received status: ", xhr.status);
         var run = dir.replace("logs_", "");
-        var errMsg = '<strong>Error: could not locate result for "' + run + '" run</strong>';
-        document.getElementById("run-selection-msg").innerHTML = errMsg;
+        var msg = document.createElement("strong");
+        msg.textContent = 'Error: could not locate result for "' + run + '" run';
+        document.getElementById("run-selection-msg").replaceChildren(msg);
         updateRunQuery(run || null);
         return;
       }
@@ -356,7 +358,7 @@
   var selectedRun = null;
   var queryParams = getCurrentParams();
   showHostNote();
-  if (queryParams.has("run") === true) {
+  if (/^[0-9]+$/.test(queryParams.get("run") || "")) {
     // if the request used a specific run (like ?run=123), then
     // load that specific one
     selectedRun = queryParams.get("run")
