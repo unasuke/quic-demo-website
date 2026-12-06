@@ -1,0 +1,14 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+gem "quic", git: "https://github.com/unasuke/quic-ruby.git", branch: "main"
+gem "http3", git: "https://github.com/unasuke/http3-ruby.git", branch: "main"
+gem "rack"
+
+group :test do
+  gem "minitest"
+  # The client of the tests of both hosts.
+  gem "raiha", git: "https://github.com/unasuke/raiha.git", branch: "main"
+  gem "async"
+end

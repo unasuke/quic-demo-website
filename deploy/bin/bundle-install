@@ -1,0 +1,24 @@
+#!/bin/sh
+# Resolves the implementations to the latest of their main branches and
+# installs the bundle of a host: deploy/bin/bundle-install <raiha|quic-ruby>.
+# Bundler's settings (BUNDLE_PATH, BUNDLE_DEPLOYMENT, BUNDLE_WITHOUT, ...)
+# come from the environment.
+#
+# The extconf.rb of http3 finds the quic gem by `require "quic/ext_include"`,
+# which plain RubyGems cannot do for a gem from git. The lib of quic's
+# checkout is put in RUBYLIB for it: Bundler installs quic before http3, which
+# depends on it, so the directory is there when http3's extconf.rb runs.
+set -eu
+
+case "${1:-}" in
+  raiha|quic-ruby) ;;
+  *) echo "usage: $0 <raiha|quic-ruby>" >&2; exit 64 ;;
+esac
+cd "$(dirname "$0")/../../$1"
+
+bundle lock --update
+quic_lib=$(ruby -rbundler -e '
+  spec = Bundler::LockfileParser.new(File.read("Gemfile.lock")).specs.find { it.name == "quic" }
+  print File.join(Bundler.bundle_path, "bundler", "gems", spec.source.extension_dir_name, "lib") if spec
+')
+RUBYLIB="${quic_lib}${RUBYLIB:+:$RUBYLIB}" bundle install

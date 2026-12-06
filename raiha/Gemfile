@@ -1,0 +1,14 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+gem "raiha", git: "https://github.com/unasuke/raiha.git", branch: "main"
+# raiha has no Fiber scheduler of its own.
+gem "async"
+# Rack::Files and Rack::Directory for /docs and /interop; raiha's adapter
+# does not need it.
+gem "rack"
+
+group :test do
+  gem "minitest"
+end
