@@ -1,4 +1,5 @@
 td { overflow-wrap: anywhere; }
+td a, li a { text-decoration: underline; }
 .spoiler {
   all: unset;
   padding-inline: var(--space-2);
