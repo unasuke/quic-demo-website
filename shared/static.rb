@@ -22,16 +22,27 @@ module QuicDemo
     # them runs as a sandbox of no origin and no script.
     LOGS_CSP = "sandbox"
 
+    # Rack::Directory with the links of its lists mended. Since 3.2.5 Rack
+    # puts "./" before the absolute path of an entry, which a browser then
+    # looks for under the directory it is in. Not needed once
+    # https://github.com/rack/rack/pull/2563 is in a release.
+    class Directory < Rack::Directory
+      def list_directory(...)
+        status, headers, body = super
+        [status, headers, body.map { it.sub("<a href='.//", "<a href='/") }]
+      end
+    end
+
     def initialize(app, site:)
       @app = app
       @site = site
       @docs = Rack::ConditionalGet.new(Rack::Files.new(site.docs_dir))
       @docs_csp = self.class.docs_csp(site.docs_csp_path)
       @viewer = Rack::ConditionalGet.new(Rack::Files.new(site.interop_viewer_dir))
-      # Rack::Directory lists a directory, which the results page links
-      # to, and gives a file through Rack::Files, an unknown extension as
+      # Directory lists a directory, which the results page links to, and
+      # gives a file through Rack::Files, an unknown extension as
       # text/plain.
-      @logs = Rack::ConditionalGet.new(Rack::Directory.new(File.join(site.interop_dir, "logs")))
+      @logs = Rack::ConditionalGet.new(Directory.new(File.join(site.interop_dir, "logs")))
     end
 
     # The CSP of /docs/: rdoc's pages have inline scripts and style
