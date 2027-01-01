@@ -7,7 +7,7 @@
     <tr><th scope="row">ALPN</th><td><%= h info.fetch(:alpn) %></td></tr>
     <tr><th scope="row">QUIC version</th><td><%= h info.fetch(:quic_version) %></td></tr>
     <tr><th scope="row">Cipher suite</th><td><%= h info.fetch(:cipher_suite) %></td></tr>
-    <tr><th scope="row">Your address</th><td><%= h info.fetch(:remote_address) %></td></tr>
+    <tr><th scope="row">Your address</th><td><details><summary>Click to reveal</summary><p><%= h info.fetch(:remote_address) %></p></details></td></tr>
   </tbody>
 </table>
 

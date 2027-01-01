@@ -79,7 +79,7 @@ module QuicDemo
       assert_includes html, "https://github.com/unasuke/quic-ruby/commit/01c196126fad0000000000000000000000000000"
       assert_includes html, "0x00000001"
       assert_includes html, "TLS_AES_128_GCM_SHA256"
-      assert_includes html, "203.0.113.5:54321"
+      assert_includes html, "<details><summary>Click to reveal</summary><p>203.0.113.5:54321</p></details>"
       assert_includes html, %(href="/docs/")
       assert_includes html, %(href="/docs/quic/")
       assert_includes html, %(href="/docs/http3/")
