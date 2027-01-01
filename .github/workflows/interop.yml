@@ -55,7 +55,7 @@ jobs:
             echo "server=$server"
           } >> "$GITHUB_OUTPUT"
       - id: app
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.DEMO_ARTIFACT_APP_CLIENT_ID }}
           private-key: ${{ secrets.DEMO_ARTIFACT_APP_KEY }}
