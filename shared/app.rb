@@ -76,7 +76,8 @@ module QuicDemo
     private def index(env)
       connection = QlogAccess::CONNECTION_KEYS.filter_map { env[it] }.first
       View.response(200, :index, title: @site.host, host: @site.host, implementation: @site.implementation,
-        info: info(connection), curl_example: curl_example, docs: @site.docs, release: @release, commits: @commits)
+        info: info(connection), spoiler_script: View::SPOILER_SCRIPT, curl_example: curl_example, docs: @site.docs,
+        release: @release, commits: @commits)
     end
 
     private def docs_index

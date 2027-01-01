@@ -79,12 +79,26 @@ module QuicDemo
       assert_includes html, "https://github.com/unasuke/quic-ruby/commit/01c196126fad0000000000000000000000000000"
       assert_includes html, "<td>0x00000001 (v1)</td>"
       assert_includes html, "TLS_AES_128_GCM_SHA256"
-      assert_includes html, "<details><summary>Click to reveal</summary><p>203.0.113.5:54321</p></details>"
+      assert_includes html, %(<span id="address" hidden>203.0.113.5:54321</span> <button type="button" class="spoiler">Click to reveal</button>)
       assert_includes html, %(href="/docs/")
       assert_includes html, %(href="/docs/quic/")
       assert_includes html, %(href="/docs/http3/")
       assert_includes html, %(href="/interop/")
-      refute_includes html, "<script"
+    end
+
+    def test_top_page_has_only_the_script_and_the_style_its_csp_allows
+      _, headers, body = get("/")
+      html = body_of(body)
+      csp = headers["content-security-policy"].split("; ").to_h { it.split(" ", 2) }
+
+      {"script" => "script-src", "style" => "style-src"}.each do |element, directive|
+        inline = html.scan(%r{<#{element}>(.*?)</#{element}>}m).flatten
+
+        assert_equal 1, inline.size
+        assert_equal 1, html.scan("<#{element}").size
+        assert_includes csp.fetch(directive).split, "'sha256-#{Digest::SHA256.base64digest(inline.first)}'"
+        refute_includes csp.fetch(directive), "unsafe-inline"
+      end
     end
 
     def test_top_page_without_the_commits_of_the_test_group
