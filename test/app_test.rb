@@ -60,7 +60,13 @@ module QuicDemo
     end
 
     def site(root, docs:)
-      Site.new(implementation: "quic-ruby", host: "quic-ruby.unasuke.dev", root:, docs:, interop_dir: @interop)
+      Site.new(
+        implementations: [
+          Implementation.new(name: "quic-ruby", url: "https://github.com/unasuke/quic-ruby", description: "a binding"),
+          Implementation.new(name: "http3-ruby", url: "https://github.com/unasuke/http3-ruby", description: "a server")
+        ],
+        other_demo: OtherDemo.new(host: "raiha.unasuke.dev", implementations: %w[raiha]),
+        host: "quic-ruby.unasuke.dev", root:, docs:, interop_dir: @interop)
     end
 
     def get(path, **)
@@ -87,6 +93,19 @@ module QuicDemo
       assert_includes html, %(href="/docs/quic/")
       assert_includes html, %(href="/docs/http3/")
       assert_includes html, %(href="/interop/")
+    end
+
+    def test_top_page_links_the_implementations_their_issues_and_the_other_demo
+      _, _, body = get("/")
+      html = body_of(body)
+
+      assert_includes html, %(<li><a href="https://github.com/unasuke/quic-ruby">quic-ruby</a>: a binding</li>)
+      assert_includes html, %(<li><a href="https://github.com/unasuke/http3-ruby">http3-ruby</a>: a server</li>)
+      assert_includes html, %(The same demo runs on raiha at <a href="https://raiha.unasuke.dev/">raiha.unasuke.dev</a>.)
+      assert_includes html, %(which tests quic-ruby and http3-ruby against other implementations)
+      assert_includes html, %(<a href="https://github.com/unasuke/quic-ruby/issues">quic-ruby</a> or ) +
+        %(<a href="https://github.com/unasuke/http3-ruby/issues">http3-ruby</a>;)
+      assert_includes html, %(href="https://github.com/unasuke/quic-demo-website/issues")
     end
 
     def test_top_page_has_only_the_script_and_the_style_its_csp_allows
@@ -118,7 +137,7 @@ module QuicDemo
     def test_top_page_without_the_commits_of_the_test_group
       _, _, body = get("/")
 
-      refute_includes body_of(body), "raiha"
+      refute_includes body_of(body), "unasuke/raiha/commit/"
     end
 
     def test_top_page_names_the_quic_version

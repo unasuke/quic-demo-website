@@ -7,6 +7,15 @@ require_relative "qlog_access"
 require_relative "static"
 
 module QuicDemo
+  # An implementation a host runs: its name, its repository on GitHub and
+  # what it is, in a few words that follow the name.
+  Implementation = Data.define(:name, :url, :description) do
+    def issues_url = "#{url}/issues"
+  end
+
+  # The demo on the other host, and the names of what it runs.
+  OtherDemo = Data.define(:host, :implementations)
+
   # The documentation of a gem at `path` on this host, and where those of
   # its releases are.
   Doc = Data.define(:gem, :path, :released_url)
@@ -18,7 +27,7 @@ module QuicDemo
   # host in the release (raiha/ or quic-ruby/): its Gemfile.lock, docs/ and
   # docs-csp.json, with the release's RELEASE, DEPLOYED_AT and
   # interop-viewer/ one up.
-  Site = Data.define(:implementation, :host, :root, :docs, :interop_dir) do
+  Site = Data.define(:implementations, :other_demo, :host, :root, :docs, :interop_dir) do
     def docs_dir = File.join(root, "docs")
 
     def docs_csp_path = File.join(root, "docs-csp.json")
@@ -93,9 +102,9 @@ module QuicDemo
 
     private def index(env)
       connection = QlogAccess::CONNECTION_KEYS.filter_map { env[it] }.first
-      View.response(200, :index, title: @site.host, host: @site.host, implementation: @site.implementation,
-        info: info(connection), inline_script: View::INLINE_SCRIPT, curl_example: curl_example, docs: @site.docs,
-        release: @release, release_url: @release_url, deployed_at: @deployed_at, commits: @commits)
+      View.response(200, :index, title: @site.host, host: @site.host, implementations: @site.implementations,
+        other_demo: @site.other_demo, info: info(connection), inline_script: View::INLINE_SCRIPT, curl_example: curl_example,
+        docs: @site.docs, release: @release, release_url: @release_url, deployed_at: @deployed_at, commits: @commits)
     end
 
     private def docs_index
