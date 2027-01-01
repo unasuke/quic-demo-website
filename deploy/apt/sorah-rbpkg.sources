@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://cache.ruby-lang.org/lab/sorah/deb/
+Suites: resolute
+Components: main
+Signed-By: /etc/apt/keyrings/sorah-rbpkg.asc

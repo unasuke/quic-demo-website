@@ -1,0 +1,26 @@
+#!/bin/sh
+# On the runner of deploy.yml, which has the same Ubuntu as the VPS: installs
+# the VPS's Ruby, from sorah-rbpkg, and what the native extensions need.
+#
+# The extensions have to be built with that Ruby. One of ruby/setup-ruby has
+# another arch ("x86_64-linux", not "x86_64-linux-gnu") and another soname
+# (libruby.so.4.0, not libruby-4.0.so.4.0), so Bundler on the VPS does not
+# find the extensions built with it, or ld.so does not find its libruby.
+#
+# The series is in deploy/apt/, in the package names below, in .ruby-version
+# and in unasuke/infra; change them together.
+set -eu
+cd "$(dirname "$0")/../apt"
+
+sudo install -D -m 644 sorah-rbpkg.asc /etc/apt/keyrings/sorah-rbpkg.asc
+sudo install -m 644 sorah-rbpkg.sources /etc/apt/sources.list.d/sorah-rbpkg.sources
+sudo install -m 644 sorah-rbpkg-ruby-defaults /etc/apt/preferences.d/sorah-rbpkg-ruby-defaults
+sudo apt-get update
+# The runner comes with Ubuntu's Ruby. Its ruby-rubygems has /usr/bin/gem, as
+# ruby of sorah-rbpkg does, and dpkg refuses to overwrite it.
+sudo apt-get remove -y ruby-rubygems
+sudo apt-get install -y autoconf automake libtool pkg-config build-essential libssl-dev ruby4.0 ruby4.0-dev ruby
+
+# Stop here if another Ruby comes first in PATH.
+ruby -v
+ruby -e 'abort "#{RbConfig.ruby} is not of sorah-rbpkg" unless RbConfig::CONFIG["RUBY_SO_NAME"] == "ruby-4.0"'
