@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bundler"
+require "time"
 require_relative "view"
 require_relative "qlog_access"
 require_relative "static"
@@ -15,7 +16,8 @@ module QuicDemo
 
   # What differs between the two hosts. `root` is the directory of the
   # host in the release (raiha/ or quic-ruby/): its Gemfile.lock, docs/ and
-  # docs-csp.json, with the release's RELEASE and interop-viewer/ one up.
+  # docs-csp.json, with the release's RELEASE, DEPLOYED_AT and
+  # interop-viewer/ one up.
   Site = Data.define(:implementation, :host, :root, :docs, :interop_dir) do
     def docs_dir = File.join(root, "docs")
 
@@ -32,6 +34,20 @@ module QuicDemo
       File.read(File.expand_path("../RELEASE", root)).strip
     rescue Errno::ENOENT
       "development"
+    end
+
+    # The commit of the demo the release is made from; nil out of a release.
+    def release_url
+      sha = release[/\A\h{40}(?=-\d+\z)/]
+      "https://github.com/unasuke/quic-demo-website/commit/#{sha}" if sha
+    end
+
+    # When deploy/bin/activate put the release in place, which it writes;
+    # nil out of a release.
+    def deployed_at
+      Time.iso8601(File.read(File.expand_path("../DEPLOYED_AT", root)).strip).utc
+    rescue Errno::ENOENT
+      nil
     end
 
     # The commits in Gemfile.lock of the gems in `docs`, which are what the
@@ -62,6 +78,8 @@ module QuicDemo
     def initialize(site)
       @site = site
       @release = site.release
+      @release_url = site.release_url
+      @deployed_at = site.deployed_at
       @commits = site.commits
     end
 
@@ -76,8 +94,8 @@ module QuicDemo
     private def index(env)
       connection = QlogAccess::CONNECTION_KEYS.filter_map { env[it] }.first
       View.response(200, :index, title: @site.host, host: @site.host, implementation: @site.implementation,
-        info: info(connection), spoiler_script: View::SPOILER_SCRIPT, curl_example: curl_example, docs: @site.docs,
-        release: @release, commits: @commits)
+        info: info(connection), inline_script: View::INLINE_SCRIPT, curl_example: curl_example, docs: @site.docs,
+        release: @release, release_url: @release_url, deployed_at: @deployed_at, commits: @commits)
     end
 
     private def docs_index

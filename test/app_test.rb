@@ -12,7 +12,8 @@ module QuicDemo
       @root = File.join(@release, "quic-ruby")
       @interop = File.join(@release, "interop")
       FileUtils.mkdir_p([File.join(@root, "docs", "quic"), File.join(@release, "interop-viewer"), File.join(@interop, "logs", "quic", "1")])
-      File.write(File.join(@release, "RELEASE"), "0123abcd-42\n")
+      File.write(File.join(@release, "RELEASE"), "#{"0123abcd" * 5}-42\n")
+      File.write(File.join(@release, "DEPLOYED_AT"), "2027-01-02T03:04:05Z\n")
       File.write(File.join(@root, "docs", "quic", "index.html"), "<p>quic</p>")
       File.write(File.join(@root, "docs-csp.json"), JSON.generate(script: ["sha256-AAAA"], style: ["sha256-BBBB"]))
       File.write(File.join(@release, "interop-viewer", "index.html"), "<p>viewer</p>")
@@ -75,7 +76,9 @@ module QuicDemo
       assert_equal "nosniff", headers["x-content-type-options"]
       assert_equal "no-referrer", headers["referrer-policy"]
       assert_includes html, %(integrity="#{View::STYLESHEET_INTEGRITY}")
-      assert_includes html, "0123abcd-42"
+      sha = "0123abcd" * 5
+      assert_includes html, %(<a href="https://github.com/unasuke/quic-demo-website/commit/#{sha}"><code>#{sha}-42</code></a>)
+      assert_includes html, %(deployed at <time datetime="2027-01-02T03:04:05Z">2027-01-02 03:04:05 UTC</time>)
       assert_includes html, "https://github.com/unasuke/quic-ruby/commit/01c196126fad0000000000000000000000000000"
       assert_includes html, "<td>0x00000001 (v1)</td>"
       assert_includes html, "TLS_AES_128_GCM_SHA256"
@@ -99,6 +102,17 @@ module QuicDemo
         assert_includes csp.fetch(directive).split, "'sha256-#{Digest::SHA256.base64digest(inline.first)}'"
         refute_includes csp.fetch(directive), "unsafe-inline"
       end
+    end
+
+    def test_top_page_out_of_a_release
+      FileUtils.rm([File.join(@release, "RELEASE"), File.join(@release, "DEPLOYED_AT")])
+      app = QuicDemo.app(site(@root, docs: []), out: @out, err: @err)
+      _, _, body = app.call(env_for("/", connection: FakeConnection.new, env_key: "http3.connection"))
+      html = body_of(body)
+
+      assert_includes html, "<code>development</code>"
+      refute_includes html, "quic-demo-website/commit/"
+      refute_includes html, "<time"
     end
 
     def test_top_page_without_the_commits_of_the_test_group
