@@ -35,6 +35,7 @@ partial="$release.partial"
 rm -rf "$partial"
 mkdir -p "$partial"
 tar -xzf "$tarball" -C "$partial" --no-same-owner --no-same-permissions
+date -u +%Y-%m-%dT%H:%M:%SZ > "$partial/DEPLOYED_AT"
 mv "$partial" "$release"
 rm -f "$tarball"
 

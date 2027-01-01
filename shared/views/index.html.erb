@@ -10,7 +10,6 @@
     <tr><th scope="row">Your address</th><td><span id="address" hidden><%= h info.fetch(:remote_address) %></span> <button type="button" class="spoiler">Click to reveal</button></td></tr>
   </tbody>
 </table>
-<script><%= spoiler_script %></script>
 
 <h2>qlog of your connections</h2>
 <p><a href="/qlog">Download the qlog of your connections</a></p>
@@ -40,9 +39,22 @@
 <h2>This deployment</h2>
 <table>
   <tbody>
-    <tr><th scope="row">Release</th><td><code><%= h release %></code></td></tr>
+    <tr>
+      <th scope="row">Release</th>
+      <td>
+        <%- if release_url -%>
+        <a href="<%= h release_url %>"><code><%= h release %></code></a>
+        <%- else -%>
+        <code><%= h release %></code>
+        <%- end -%>
+        <%- if deployed_at -%>
+        deployed at <time datetime="<%= h deployed_at.iso8601 %>"><%= h deployed_at.strftime("%Y-%m-%d %H:%M:%S UTC") %></time>
+        <%- end -%>
+      </td>
+    </tr>
     <%- commits.each do |commit| -%>
     <tr><th scope="row"><%= h commit.gem %></th><td><a href="<%= h commit.url %>"><code><%= h commit.revision[0, 12] %></code></a></td></tr>
     <%- end -%>
   </tbody>
 </table>
+<script><%= inline_script %></script>
