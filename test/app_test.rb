@@ -25,6 +25,13 @@ module QuicDemo
           specs:
             quic (0.0.8)
 
+        GIT
+          remote: https://github.com/unasuke/raiha.git
+          revision: 6ae31b71f6660000000000000000000000000000
+          branch: main
+          specs:
+            raiha (0.1.0)
+
         GEM
           remote: https://rubygems.org/
           specs:
@@ -34,6 +41,7 @@ module QuicDemo
 
         DEPENDENCIES
           quic!
+          raiha!
 
         BUNDLED WITH
           4.0.0
@@ -77,6 +85,12 @@ module QuicDemo
       assert_includes html, %(href="/docs/http3/")
       assert_includes html, %(href="/interop/")
       refute_includes html, "<script"
+    end
+
+    def test_top_page_without_the_commits_of_the_test_group
+      _, _, body = get("/")
+
+      refute_includes body_of(body), "raiha"
     end
 
     def test_top_page_with_what_is_not_settled

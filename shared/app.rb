@@ -34,11 +34,15 @@ module QuicDemo
       "development"
     end
 
-    # The commits of the gems from git in Gemfile.lock.
+    # The commits in Gemfile.lock of the gems in `docs`, which are what the
+    # host runs. The others from git there are not in the release:
+    # quic-ruby's Gemfile has raiha in the test group, as the client.
     def commits
       lockfile = File.join(root, "Gemfile.lock")
       return [] unless File.file?(lockfile)
+      gems = docs.map(&:gem)
       Bundler::LockfileParser.new(File.read(lockfile)).specs.filter_map do |spec|
+        next unless gems.include?(spec.name)
         source = spec.source
         next unless source.is_a?(Bundler::Source::Git)
         # As the lockfile has it: Source::Git#revision would look into the
