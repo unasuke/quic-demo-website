@@ -167,6 +167,23 @@ module QuicDemo
       assert_includes body_of(body), "output.log"
     end
 
+    def test_interop_logs_link_what_a_directory_has
+      FileUtils.mkdir_p(File.join(@interop, "logs", "quic", "1", "raiha_quic-go"))
+
+      # The results page links a directory without the slash at its end.
+      ["/interop/logs/quic/1", "/interop/logs/quic/1/"].each do |path|
+        _, _, body = get(path)
+        links = body_of(body).scan(/href='([^']*)'/).map { |(href)| URI.join("https://example.test#{path}", href).path }
+
+        assert_equal ["/interop/logs/quic/", "/interop/logs/quic/1/output.log", "/interop/logs/quic/1/raiha_quic-go/"], links.sort, path
+        links.each do |link|
+          status, _, body = get(link)
+          assert_equal 200, status, link
+          body_of(body)
+        end
+      end
+    end
+
     def test_paths_out_of_the_roots_are_not_found
       ["/docs/../../RELEASE", "/interop/logs/../../RELEASE", "/interop/../RELEASE"].each do |path|
         status, _, body = get(path)
