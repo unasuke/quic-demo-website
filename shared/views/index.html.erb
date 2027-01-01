@@ -7,9 +7,10 @@
     <tr><th scope="row">ALPN</th><td><%= h info.fetch(:alpn) %></td></tr>
     <tr><th scope="row">QUIC version</th><td><%= h info.fetch(:quic_version) %></td></tr>
     <tr><th scope="row">Cipher suite</th><td><%= h info.fetch(:cipher_suite) %></td></tr>
-    <tr><th scope="row">Your address</th><td><details><summary>Click to reveal</summary><p><%= h info.fetch(:remote_address) %></p></details></td></tr>
+    <tr><th scope="row">Your address</th><td><span id="address" hidden><%= h info.fetch(:remote_address) %></span> <button type="button" class="spoiler">Click to reveal</button></td></tr>
   </tbody>
 </table>
+<script><%= spoiler_script %></script>
 
 <h2>qlog of your connections</h2>
 <p><a href="/qlog">Download the qlog of your connections</a></p>

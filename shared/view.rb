@@ -1,11 +1,12 @@
 # frozen_string_literal: true
 
+require "digest"
 require "erb"
 
 module QuicDemo
   # The pages the demo makes itself (the top page, the list of /qlog, the
   # pages of 404, the index of /docs/ on quic-ruby): plain HTML with the
-  # CSS of Oat UI and no JavaScript, under DEMO_CSP.
+  # CSS of Oat UI and no JavaScript but the spoiler's, under DEMO_CSP.
   module View
     DIR = File.join(__dir__, "views")
 
@@ -16,10 +17,17 @@ module QuicDemo
     STYLESHEET_URL = "https://cdn.jsdelivr.net/npm/@knadh/oat@1.1.0/oat.min.css"
     STYLESHEET_INTEGRITY = "sha384-W8Z3f/RFchsEaPcbktneR+q+yniOOmbyw/5T4SLu439RBvA92XMmMoZWdjkpDQhH"
 
-    # No script at all, no frames; the one thing from outside is the CSS
-    # above, whose icons are data: SVGs.
-    DEMO_CSP = "default-src 'none'; style-src https://cdn.jsdelivr.net/npm/@knadh/oat@1.1.0/; img-src 'self' data:; " \
-      "form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+    # The demo's own CSS, inline on every page, and the script of the top
+    # page that shows the visitor's address and hides it again.
+    INLINE_STYLE = File.read(File.join(DIR, "inline.css")).freeze
+    SPOILER_SCRIPT = File.read(File.join(DIR, "spoiler.js")).freeze
+
+    # No script nor inline CSS but the two above, by their hashes, and no
+    # frames; the one thing from outside is Oat UI's CSS, whose icons are
+    # data: SVGs.
+    DEMO_CSP = "default-src 'none'; script-src 'sha256-#{Digest::SHA256.base64digest(SPOILER_SCRIPT)}'; " \
+      "style-src https://cdn.jsdelivr.net/npm/@knadh/oat@1.1.0/ 'sha256-#{Digest::SHA256.base64digest(INLINE_STYLE)}'; " \
+      "img-src 'self' data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'".freeze
 
     # All read at load, as http3-ruby renders on several threads at once.
     TEMPLATES = Dir[File.join(DIR, "*.html.erb")].to_h do |path|
@@ -42,8 +50,8 @@ module QuicDemo
     # with `<%-` taking away the indent.
     def self.render(name, title:, **locals)
       content = Context.new(locals).result(TEMPLATES.fetch(name))
-      Context.new(title:, content:, stylesheet_url: STYLESHEET_URL, stylesheet_integrity: STYLESHEET_INTEGRITY)
-        .result(TEMPLATES.fetch(:layout))
+      Context.new(title:, content:, stylesheet_url: STYLESHEET_URL, stylesheet_integrity: STYLESHEET_INTEGRITY,
+        inline_style: INLINE_STYLE).result(TEMPLATES.fetch(:layout))
     end
 
     # A Rack response of a demo page.
