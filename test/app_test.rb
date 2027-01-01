@@ -77,7 +77,7 @@ module QuicDemo
       assert_includes html, %(integrity="#{View::STYLESHEET_INTEGRITY}")
       assert_includes html, "0123abcd-42"
       assert_includes html, "https://github.com/unasuke/quic-ruby/commit/01c196126fad0000000000000000000000000000"
-      assert_includes html, "0x00000001"
+      assert_includes html, "<td>0x00000001 (v1)</td>"
       assert_includes html, "TLS_AES_128_GCM_SHA256"
       assert_includes html, "<details><summary>Click to reveal</summary><p>203.0.113.5:54321</p></details>"
       assert_includes html, %(href="/docs/")
@@ -91,6 +91,15 @@ module QuicDemo
       _, _, body = get("/")
 
       refute_includes body_of(body), "raiha"
+    end
+
+    def test_top_page_names_the_quic_version
+      {0x6b3343cf => "0x6b3343cf (v2)", 0xff00001d => "0xff00001d"}.each do |quic_version, shown|
+        connection = FakeConnection.new(info: {alpn: "h3", quic_version:, cipher_suite: nil, remote_address: nil})
+        _, _, body = @app.call(env_for("/", connection:, env_key: "http3.connection"))
+
+        assert_includes body_of(body), "<td>#{shown}</td>"
+      end
     end
 
     def test_top_page_with_what_is_not_settled

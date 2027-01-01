@@ -56,6 +56,9 @@ module QuicDemo
   # The pages of the demo itself: the top page, the index of /docs/ on
   # quic-ruby, and 404 for the rest.
   class App
+    # RFC 9000 and RFC 9369.
+    QUIC_VERSION_NAMES = {0x00000001 => "v1", 0x6b3343cf => "v2"}.freeze
+
     def initialize(site)
       @site = site
       @release = site.release
@@ -80,15 +83,20 @@ module QuicDemo
       View.response(200, :docs_index, title: "Documentation on #{@site.host}", host: @site.host, docs: @site.docs, commits: @commits)
     end
 
-    # The info of the connection as the page shows it: the version in hex,
-    # "unknown" for what the implementation has not settled.
+    # The info of the connection as the page shows it: the version in hex
+    # with its name, "unknown" for what the implementation has not settled.
     private def info(connection)
       info = connection&.info || {}
       %i[alpn quic_version cipher_suite remote_address].to_h do |name|
         value = info[name]
-        value = format("0x%08x", value) if value.is_a?(Integer)
+        value = quic_version(value) if value.is_a?(Integer)
         [name, value.nil? || value == "" ? "unknown" : value]
       end
+    end
+
+    private def quic_version(number)
+      name = QUIC_VERSION_NAMES[number]
+      format("0x%08x", number) + (name ? " (#{name})" : "")
     end
 
     private def curl_example
