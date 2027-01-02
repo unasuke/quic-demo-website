@@ -7,6 +7,14 @@ The demo site of two QUIC implementations in Ruby, served over HTTP/3 only:
 
 Each runs the latest commit of the implementations' main branches. A visitor can download the qlog of their own connections, read the documentation generated from that commit at `/docs/`, and see the results of the QUIC Interop Runner at `/interop/`.
 
+## When only Chrome fails with `ERR_CONNECTION_REFUSED`
+
+The HTTPS record in DNS (`alpn="h3"`) tells a browser to use HTTP/3 from the first visit, and nothing listens on TCP port 443. Chrome waits only briefly for that record after the A and AAAA answers: 20% of the time they took, at least 5 ms and at most 50 ms. If the record is later than that, Chrome tries TCP, which is refused. It also caches the addresses without the record, so reloading keeps failing until the cache expires, in about 5 minutes with the records' TTL of 300 seconds.
+
+To connect sooner, press "Clear host cache" at `chrome://net-internals/#dns` and reload. Starting Chrome with `--origin-to-force-quic-on=<host>:443` avoids the problem, as it does not depend on the record.
+
+This was observed with Chrome 159. When testing it, note that a warm DNS cache hides the problem.
+
 ## Layout
 
 | Path | What |
