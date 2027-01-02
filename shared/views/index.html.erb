@@ -37,8 +37,8 @@
 
 <h2>Connecting</h2>
 <ul>
-  <li>Safari and Firefox use HTTP/3 from the first visit with their default settings, as the HTTPS record in DNS advertises it.</li>
-  <li>Chrome needs the <code>--origin-to-force-quic-on=<%= h host %>:443</code> flag.</li>
+  <li>Chrome, Safari and Firefox use HTTP/3 from the first visit with their default settings, as the HTTPS record in DNS advertises it.</li>
+  <li>If Chrome fails to connect, your DNS resolver may not return the HTTPS record. Try the <code>--origin-to-force-quic-on=<%= h host %>:443</code> flag.</li>
   <li>curl needs the <code>--http3-only</code> option, and a build that supports HTTP/3.</li>
 </ul>
 
